@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { prisma } from '@/db/prisma';
 import { appendReceiptEntry } from '@/receipt/receipt-graph';
+import { assertTransition } from '@/mandate/state-machine';
 
 export async function createAndArmMandate(formData: FormData) {
   const name = String(formData.get('name') ?? '').trim();
@@ -51,6 +52,7 @@ export async function createAndArmMandate(formData: FormData) {
     },
   });
 
+  assertTransition(mandate.state, 'ARMED');
   await prisma.mandate.update({ where: { id: mandate.id }, data: { state: 'ARMED', armedAt: new Date() } });
 
   await appendReceiptEntry({

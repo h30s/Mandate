@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { prisma } from '../src/db/prisma.js';
 import { appendReceiptEntry } from '../src/receipt/receipt-graph.js';
+import { assertTransition } from '../src/mandate/state-machine.js';
 import { SUBCONTRACTED_CAPABILITIES } from '../src/mandate/capabilities.js';
 
 interface ParsedArgs {
@@ -82,6 +83,7 @@ async function main() {
     },
   });
 
+  assertTransition(mandate.state, 'ARMED');
   await prisma.mandate.update({ where: { id: mandate.id }, data: { state: 'ARMED', armedAt: new Date() } });
 
   await appendReceiptEntry({

@@ -1,6 +1,7 @@
 import { prisma } from '../db/prisma.js';
 import { acceptInboundNegotiation, deliverInboundOrder } from '../cap/adapter.js';
 import { appendReceiptEntry, exportReceiptGraph, toWireReceiptGraph } from '../receipt/receipt-graph.js';
+import { assertTransition, type MandateState } from '../mandate/state-machine.js';
 import type { EventHandlers, RawCapEvent } from '../cap/types.js';
 
 /**
@@ -96,7 +97,7 @@ export function buildInboundProviderHandlers(defaultPolicyConfigId: string): Par
           name: `Inbound: ${request.repoOwner}/${request.repoName}`,
           repoOwner: request.repoOwner,
           repoName: request.repoName,
-          state: 'DRAFT',
+          state: 'VALIDATING',
           totalBudgetUsdc: request.totalBudgetUsdc,
           perOrderCapUsdc: request.perOrderCapUsdc,
           contingencyUsdc: request.contingencyUsdc,
@@ -143,6 +144,11 @@ export function buildInboundProviderHandlers(defaultPolicyConfigId: string): Par
       if (!event.orderId) return;
       const order = await prisma.order.findUnique({ where: { orderId: event.orderId }, include: { mandate: true } });
       if (!order || order.direction !== 'inbound') return;
+
+      // Idempotent against CAP's at-least-once event delivery: a redelivered
+      // paid event on an already-armed mandate is a no-op, not a crash.
+      if (order.mandate.state === 'ARMED') return;
+      assertTransition(order.mandate.state as MandateState, 'ARMED');
 
       await prisma.order.update({ where: { id: order.id }, data: { status: 'paid' } });
       await prisma.mandate.update({ where: { id: order.mandateId }, data: { state: 'ARMED', armedAt: new Date() } });

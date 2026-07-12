@@ -144,4 +144,59 @@ describe('buildInboundProviderHandlers', () => {
     expect(fakeDb.mandates).toHaveLength(0);
     expect(fakeDb.policyConfigs).toHaveLength(1);
   });
+
+  it('arms a VALIDATING mandate once its inbound order is paid, without throwing an illegal-transition error', async () => {
+    const defaultPolicy = seedDefaultPolicyConfig();
+    const handlers = buildInboundProviderHandlers(defaultPolicy.id);
+
+    fakeDb.mandates.push({
+      id: 'mandate_1',
+      name: 'Inbound: acme/api',
+      repoOwner: 'acme',
+      repoName: 'api',
+      state: 'VALIDATING',
+      totalBudgetUsdc: '25.00',
+      perOrderCapUsdc: '10.00',
+      contingencyUsdc: '2.00',
+      spentUsdc: '0',
+      armedAt: null,
+      acceptancePolicyJson: {},
+      confirmationSentence: '',
+      policyConfigId: defaultPolicy.id,
+      createdAt: new Date(0),
+      updatedAt: new Date(0),
+    });
+    fakeDb.orders.push({
+      id: 'order_1',
+      mandateId: 'mandate_1',
+      capability: 'release_mandate_execution',
+      direction: 'inbound',
+      negotiationId: 'neg_1',
+      orderId: 'cap_order_1',
+      serviceId: OUR_SERVICE_ID,
+      providerAgentId: 'agent_buyer',
+      status: 'created',
+      priceUsdc: '0',
+      isReplacementFor: null,
+      createTxHash: null,
+      payTxHash: null,
+      deliverTxHash: null,
+      rejectTxHash: null,
+      clearTxHash: null,
+      idempotencyKey: 'inbound-neg_1',
+      createdAt: new Date(0),
+      updatedAt: new Date(0),
+    });
+
+    await handlers.onOrderPaid!(makeEvent(VALID_REQUEST, { orderId: 'cap_order_1' }));
+
+    const mandate = fakeDb.mandates.find((m) => m.id === 'mandate_1')!;
+    expect(mandate.state).toBe('ARMED');
+    expect(mandate.armedAt).not.toBeNull();
+    expect(fakeDb.orders.find((o) => o.id === 'order_1')!.status).toBe('paid');
+    expect(fakeDb.receiptEntries.some((r) => r.entryType === 'PAYMENT' && r.mandateId === 'mandate_1')).toBe(true);
+
+    // Redelivered event on an already-armed mandate must be a no-op, not throw.
+    await expect(handlers.onOrderPaid!(makeEvent(VALID_REQUEST, { orderId: 'cap_order_1' }))).resolves.toBeUndefined();
+  });
 });
