@@ -77,9 +77,11 @@ export async function triggerMandate(mandateId: string): Promise<void> {
 
   const capabilitiesToHire = SUBCONTRACTED_CAPABILITIES.filter((c) => policyConfigInput.allowedCapabilities.includes(c));
 
+  const unfulfilled: string[] = [];
   for (const capability of capabilitiesToHire) {
     const candidate = await pickCheapestProvider(capability);
     if (!candidate) {
+      unfulfilled.push(capability);
       await appendReceiptEntry({
         mandateId,
         entryType: 'DECISION',
@@ -90,6 +92,20 @@ export async function triggerMandate(mandateId: string): Promise<void> {
     }
     await hireForCapability(mandateId, capability, candidate, policyConfigInput, allowlist, now, undefined);
   }
+
+  await safeStopIfUnfulfilled(mandateId, unfulfilled);
+}
+
+/** A required capability with no allowlisted provider can never be hired — this is a terminal outcome, not a transient stall, so surface it as a real SAFE_STOP rather than leaving the mandate parked mid-procurement. No-ops if some other decision already moved the mandate off the in-flight state. */
+async function safeStopIfUnfulfilled(mandateId: string, unfulfilledCapabilities: string[]): Promise<void> {
+  if (unfulfilledCapabilities.length === 0) return;
+  const current = await prisma.mandate.findUniqueOrThrow({ where: { id: mandateId } });
+  if (current.state !== 'PROCUREMENT_IN_PROGRESS' && current.state !== 'DOWNSTREAM_PROCUREMENT') return;
+  await safeStop(
+    mandateId,
+    'DENY_SERVICE_NOT_ALLOWLISTED',
+    `no allowlisted provider found for: ${unfulfilledCapabilities.join(', ')}`,
+  );
 }
 
 async function hireForCapability(
@@ -366,9 +382,11 @@ async function hireDownstream(mandateId: string): Promise<void> {
     return;
   }
 
+  const unfulfilled: string[] = [];
   for (const capability of capabilitiesToHire) {
     const candidate = await pickCheapestProvider(capability);
     if (!candidate) {
+      unfulfilled.push(capability);
       await appendReceiptEntry({
         mandateId,
         entryType: 'DECISION',
@@ -379,6 +397,8 @@ async function hireDownstream(mandateId: string): Promise<void> {
     }
     await hireForCapability(mandateId, capability, candidate, policyConfigInput, allowlist, now, undefined);
   }
+
+  await safeStopIfUnfulfilled(mandateId, unfulfilled);
 }
 
 /** Called once every order for the mandate has reached a terminal CAP status. */

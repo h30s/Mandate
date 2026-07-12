@@ -165,7 +165,7 @@ beforeEach(() => {
 });
 
 describe('triggerMandate', () => {
-  it('hires every allowed capability that has an allowlisted provider, and skips (without halting) ones that do not', async () => {
+  it('hires every allowed capability that has an allowlisted provider, then safe-stops because one required capability has none', async () => {
     seedMandate({ allowedCapabilities: ['security_assessment', 'repo_quality_assessment', 'release_readiness_review'] });
     seedAllowlist('security_assessment', 'svc_sec');
     seedAllowlist('repo_quality_assessment', 'svc_quality');
@@ -175,12 +175,15 @@ describe('triggerMandate', () => {
 
     expect(hireProvider).toHaveBeenCalledTimes(2);
     expect(fakeDb.orders).toHaveLength(2);
-    expect(theMandate().state).toBe('PROCUREMENT_IN_PROGRESS');
+    expect(theMandate().state).toBe('SAFE_STOP');
 
     const skipEntry = fakeDb.receiptEntries.find(
       (r) => r.reasonCode === 'DENY_SERVICE_NOT_ALLOWLISTED' && (r.payloadJson as { capability: string }).capability === 'release_readiness_review',
     );
     expect(skipEntry).toBeTruthy();
+
+    const outcomeEntry = fakeDb.receiptEntries.find((r) => r.entryType === 'OUTCOME' && r.reasonCode === 'DENY_SERVICE_NOT_ALLOWLISTED');
+    expect(outcomeEntry).toBeTruthy();
   });
 
   it('safe-stops without hiring when the per-order cap is exceeded', async () => {
