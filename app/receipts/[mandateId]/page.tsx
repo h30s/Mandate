@@ -1,19 +1,9 @@
 import { notFound } from 'next/navigation';
 import { prisma } from '@/db/prisma';
 import { exportReceiptGraph } from '@/receipt/receipt-graph';
+import { ReceiptEntries } from '../_components/receipt-entries';
 
 export const dynamic = 'force-dynamic';
-
-const ENTRY_TYPE_COLOR: Record<string, string> = {
-  TRIGGER: 'warn',
-  DECISION: 'neutral',
-  ORDER: 'neutral',
-  PAYMENT: 'ok',
-  DELIVERY: 'neutral',
-  REPLACEMENT: 'danger',
-  OUTCOME: 'ok',
-  CONTROL: 'warn',
-};
 
 export default async function ReceiptGraphPage({ params }: { params: { mandateId: string } }) {
   const mandate = await prisma.mandate.findUnique({ where: { id: params.mandateId } });
@@ -31,23 +21,7 @@ export default async function ReceiptGraphPage({ params }: { params: { mandateId
       </p>
 
       <div className="panel">
-        {graph.entries.length === 0 ? (
-          <div className="empty-state">No receipt entries yet.</div>
-        ) : (
-          graph.entries.map((entry) => (
-            <div className="receipt-entry" key={entry.id}>
-              <div className="seq">#{entry.sequence}</div>
-              <div className="body">
-                <div className="type-row">
-                  <span className={`badge ${ENTRY_TYPE_COLOR[entry.entryType] ?? 'neutral'}`}>{entry.entryType}</span>
-                  {entry.reasonCode && <span className="reason">{entry.reasonCode}</span>}
-                  <span className="reason mono-id">{entry.createdAt}</span>
-                </div>
-                <pre>{JSON.stringify(entry.payload, null, 2)}</pre>
-              </div>
-            </div>
-          ))
-        )}
+        <ReceiptEntries entries={graph.entries} />
       </div>
 
       <p>

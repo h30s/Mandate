@@ -1,68 +1,5 @@
-import { redirect } from 'next/navigation';
-import { prisma } from '@/db/prisma';
 import { SUBCONTRACTED_CAPABILITIES, DOWNSTREAM_CAPABILITIES } from '@/mandate/capabilities';
-import { appendReceiptEntry } from '@/receipt/receipt-graph';
-
-async function createAndArmMandate(formData: FormData) {
-  'use server';
-
-  const name = String(formData.get('name') ?? '').trim();
-  const repoOwner = String(formData.get('repoOwner') ?? '').trim();
-  const repoName = String(formData.get('repoName') ?? '').trim();
-  const totalBudgetUsdc = String(formData.get('totalBudgetUsdc') ?? '0');
-  const perOrderCapUsdc = String(formData.get('perOrderCapUsdc') ?? '0');
-  const contingencyUsdc = String(formData.get('contingencyUsdc') ?? '0');
-  const deadlineSeconds = Number(formData.get('deadlineSeconds') ?? 86400);
-  const maxReplacementsPerCapability = Number(formData.get('maxReplacementsPerCapability') ?? 1);
-  const minPassingVerdicts = Number(formData.get('minPassingVerdicts') ?? 2);
-  const allowedCapabilities = formData.getAll('allowedCapabilities').map(String);
-
-  if (!name || !repoOwner || !repoName) {
-    throw new Error('name, repoOwner, and repoName are required');
-  }
-
-  const policyConfig = await prisma.policyConfig.create({
-    data: {
-      name: `${name} policy`,
-      totalBudgetUsdc,
-      perOrderCapUsdc,
-      contingencyUsdc,
-      allowedCapabilities,
-      maxReplacementsPerCapability,
-      denyIfCriticalFinding: true,
-      minPassingVerdicts,
-      deadlineSeconds,
-    },
-  });
-
-  const confirmationSentence = `Mandate is authorized to watch ${repoOwner}/${repoName} for a published GitHub release, and — upon trigger — to spend up to ${totalBudgetUsdc} USDC (capped at ${perOrderCapUsdc} USDC per order, ${contingencyUsdc} USDC held in reserve) hiring real CAP providers for: ${allowedCapabilities.join(', ') || '(none selected)'}. Downstream deployment/launch-content purchases only happen if the deterministic outcome gate passes.`;
-
-  const mandate = await prisma.mandate.create({
-    data: {
-      name,
-      repoOwner,
-      repoName,
-      state: 'VALIDATING',
-      totalBudgetUsdc,
-      perOrderCapUsdc,
-      contingencyUsdc,
-      acceptancePolicyJson: { minPassingVerdicts, denyIfCriticalFinding: true },
-      confirmationSentence,
-      policyConfigId: policyConfig.id,
-    },
-  });
-
-  await prisma.mandate.update({ where: { id: mandate.id }, data: { state: 'ARMED', armedAt: new Date() } });
-
-  await appendReceiptEntry({
-    mandateId: mandate.id,
-    entryType: 'DECISION',
-    reasonCode: 'ALLOW_WITHIN_BUDGET',
-    payload: { detail: 'mandate created and armed', confirmationSentence },
-  });
-
-  redirect(`/mandates/${mandate.id}`);
-}
+import { createAndArmMandate, previewMandate } from './actions';
 
 export default function NewMandatePage() {
   return (
@@ -136,7 +73,10 @@ export default function NewMandatePage() {
           ))}
         </fieldset>
 
-        <button type="submit">Arm mandate</button>
+        <div className="control-bar">
+          <button type="submit" formAction={previewMandate} className="secondary">Preview (dry run)</button>
+          <button type="submit" formAction={createAndArmMandate}>Create &amp; arm mandate</button>
+        </div>
       </form>
     </>
   );

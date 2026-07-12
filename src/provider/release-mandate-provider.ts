@@ -64,8 +64,32 @@ export function buildInboundProviderHandlers(defaultPolicyConfigId: string): Par
         return;
       }
 
+      // Fixed defaults (capabilities + acceptance thresholds) come from the
+      // pre-seeded default PolicyConfig row, never from the buyer — checked
+      // BEFORE accepting the negotiation so a misconfigured deployment never
+      // accepts a real on-chain negotiation with nowhere to put the mandate.
+      const defaultPolicyConfig = await prisma.policyConfig.findUnique({ where: { id: defaultPolicyConfigId } });
+      if (!defaultPolicyConfig) return;
+
       const acceptResult = await acceptInboundNegotiation(event.negotiationId);
       if (acceptResult.status === 'failed') return;
+
+      // Every inbound hire gets its own PolicyConfig scoped to the buyer's
+      // requested budget/deadline — the fixed capability set and acceptance
+      // thresholds are never buyer-configurable, only copied from the default.
+      const policyConfig = await prisma.policyConfig.create({
+        data: {
+          name: `Inbound: ${request.repoOwner}/${request.repoName}`,
+          totalBudgetUsdc: request.totalBudgetUsdc,
+          perOrderCapUsdc: request.perOrderCapUsdc,
+          contingencyUsdc: request.contingencyUsdc,
+          deadlineSeconds: request.deadlineSeconds,
+          allowedCapabilities: defaultPolicyConfig.allowedCapabilities,
+          maxReplacementsPerCapability: defaultPolicyConfig.maxReplacementsPerCapability,
+          denyIfCriticalFinding: defaultPolicyConfig.denyIfCriticalFinding,
+          minPassingVerdicts: defaultPolicyConfig.minPassingVerdicts,
+        },
+      });
 
       const mandate = await prisma.mandate.create({
         data: {
@@ -76,9 +100,9 @@ export function buildInboundProviderHandlers(defaultPolicyConfigId: string): Par
           totalBudgetUsdc: request.totalBudgetUsdc,
           perOrderCapUsdc: request.perOrderCapUsdc,
           contingencyUsdc: request.contingencyUsdc,
-          acceptancePolicyJson: { minPassingVerdicts: 2, blockOnCriticalFinding: true },
-          confirmationSentence: `Hired via CAP to watch ${request.repoOwner}/${request.repoName} for a release and run the standard Mandate release-readiness workflow.`,
-          policyConfigId: defaultPolicyConfigId,
+          acceptancePolicyJson: { minPassingVerdicts: defaultPolicyConfig.minPassingVerdicts, denyIfCriticalFinding: defaultPolicyConfig.denyIfCriticalFinding },
+          confirmationSentence: `Hired via CAP to watch ${request.repoOwner}/${request.repoName} for a release and run the standard Mandate release-readiness workflow, with a buyer-specified budget of ${request.totalBudgetUsdc} USDC (cap ${request.perOrderCapUsdc} USDC/order, ${request.contingencyUsdc} USDC contingency, ${request.deadlineSeconds}s deadline).`,
+          policyConfigId: policyConfig.id,
         },
       });
 
@@ -100,7 +124,18 @@ export function buildInboundProviderHandlers(defaultPolicyConfigId: string): Par
       await appendReceiptEntry({
         mandateId: mandate.id,
         entryType: 'ORDER',
-        payload: { direction: 'inbound', negotiationId: event.negotiationId, requestedRepo: `${request.repoOwner}/${request.repoName}` },
+        payload: {
+          direction: 'inbound',
+          negotiationId: event.negotiationId,
+          requestedRepo: `${request.repoOwner}/${request.repoName}`,
+          perRequestPolicyConfigId: policyConfig.id,
+          buyerRequestedBudget: {
+            totalBudgetUsdc: request.totalBudgetUsdc,
+            perOrderCapUsdc: request.perOrderCapUsdc,
+            contingencyUsdc: request.contingencyUsdc,
+            deadlineSeconds: request.deadlineSeconds,
+          },
+        },
       });
     },
 

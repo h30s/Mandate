@@ -68,6 +68,42 @@ export interface ReceiptGraphExport {
   entries: ReceiptGraphNode[];
 }
 
+const REDACTED_KEYS = new Set([
+  'serviceId',
+  'negotiationId',
+  'orderId',
+  'capOrderId',
+  'capNegotiationId',
+  'providerAgentId',
+  'createTxHash',
+  'payTxHash',
+  'deliverTxHash',
+  'rejectTxHash',
+  'clearTxHash',
+  'txHash',
+  'txHashes',
+]);
+
+function redactValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactValue);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, REDACTED_KEYS.has(k) ? '[redacted]' : redactValue(v)]),
+    );
+  }
+  return value;
+}
+
+/**
+ * Same graph as exportReceiptGraph, with identity/on-chain-linkable fields
+ * stripped from every entry's payload. USDC amounts, findings, verdicts,
+ * reason codes, and detail strings are left intact — those are the substance
+ * of the audit trail a public share link is meant to prove.
+ */
+export function redactReceiptGraph(graph: ReceiptGraphExport): ReceiptGraphExport {
+  return { ...graph, entries: graph.entries.map((e) => ({ ...e, payload: redactValue(e.payload) as Record<string, unknown> })) };
+}
+
 /** Full, reconstructable receipt graph for one mandate, ordered by sequence. */
 export async function exportReceiptGraph(mandateId: string): Promise<ReceiptGraphExport> {
   const entries = await prisma.receiptEntry.findMany({

@@ -241,6 +241,32 @@ export function createFakePrisma(db: FakeDb) {
       applyUpdateData(row, args.data);
       return { ...row };
     },
+    async create(args: { data: Partial<FakeOrderRow> & Record<string, unknown> }) {
+      const row: FakeOrderRow = {
+        id: nextId('order'),
+        mandateId: '',
+        capability: '',
+        direction: 'outbound',
+        negotiationId: null,
+        orderId: null,
+        serviceId: '',
+        providerAgentId: null,
+        status: 'creating',
+        priceUsdc: '0',
+        isReplacementFor: null,
+        createTxHash: null,
+        payTxHash: null,
+        deliverTxHash: null,
+        rejectTxHash: null,
+        clearTxHash: null,
+        idempotencyKey: nextId('idem'),
+        createdAt: new Date(0),
+        updatedAt: new Date(0),
+        ...stripUndefined(args.data),
+      };
+      db.orders.push(row);
+      return { ...row };
+    },
     async upsert(args: { where: { idempotencyKey: string }; create: Record<string, unknown>; update: Record<string, unknown> }) {
       const existing = db.orders.find((o) => o.idempotencyKey === args.where.idempotencyKey);
       if (existing) {
@@ -355,14 +381,44 @@ export function createFakePrisma(db: FakeDb) {
     },
   };
 
-  return {
+  const policyConfig = {
+    async findUnique(args: { where: { id: string } }) {
+      const row = db.policyConfigs.find((p) => p.id === args.where.id);
+      return row ? { ...row } : null;
+    },
+    async create(args: { data: Partial<FakePolicyConfigRow> & Record<string, unknown> }) {
+      const row: FakePolicyConfigRow = {
+        id: nextId('policy'),
+        name: '',
+        totalBudgetUsdc: '0',
+        perOrderCapUsdc: '0',
+        contingencyUsdc: '0',
+        maxReplacementsPerCapability: 1,
+        allowedCapabilities: [],
+        denyIfCriticalFinding: true,
+        minPassingVerdicts: 2,
+        deadlineSeconds: 86400,
+        createdAt: new Date(0),
+        ...stripUndefined(args.data),
+      };
+      db.policyConfigs.push(row);
+      return { ...row };
+    },
+  };
+
+  const client = {
     mandate,
     order,
     delivery,
     receiptEntry: makeReceiptEntry(db),
     providerAllowlistEntry,
-    async $transaction<T>(callback: (tx: ReturnType<typeof createFakePrisma>) => Promise<T>): Promise<T> {
-      return callback(createFakePrisma(db));
+    policyConfig,
+  };
+
+  return {
+    ...client,
+    async $transaction<T>(callback: (tx: typeof client) => Promise<T>): Promise<T> {
+      return callback(client);
     },
   };
 }

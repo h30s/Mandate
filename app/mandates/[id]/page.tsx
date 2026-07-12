@@ -73,7 +73,15 @@ export default async function MandateDashboardPage({ params }: { params: { id: s
             <button type="submit" className="danger">Revoke</button>
           </form>
         )}
+        <form action={`/api/mandates/${mandate.id}/share`} method="post">
+          <button type="submit" className="secondary">{mandate.shareToken ? 'View share link' : 'Generate share link'}</button>
+        </form>
       </div>
+      {mandate.shareToken && (
+        <p className="mono-id">
+          Redacted public link: <a href={`/share/${mandate.shareToken}`}>/share/{mandate.shareToken}</a>
+        </p>
+      )}
       {mandate.state === 'PAUSED' && (
         <p style={{ color: 'var(--text-dim)' }}>Paused — this mandate will not react to any trigger until resumed.</p>
       )}

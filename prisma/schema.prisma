@@ -57,6 +57,7 @@ model Mandate {
   armedAt               DateTime?
   acceptancePolicyJson  Json
   confirmationSentence  String
+  shareToken            String?  @unique
   policyConfigId        String
   policyConfig          PolicyConfig @relation(fields: [policyConfigId], references: [id])
   createdAt             DateTime @default(now())

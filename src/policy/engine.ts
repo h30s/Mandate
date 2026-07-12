@@ -101,7 +101,7 @@ function deny(reasonCode: PolicyDecision['reasonCode'], detail: string): PolicyD
 }
 
 /** Converts a decimal USDC string to integer micro-USDC (1e6) to avoid float comparison bugs. */
-function toMicros(usdc: string): bigint {
+export function toMicros(usdc: string): bigint {
   const [wholePart = '0', frac = ''] = usdc.split('.');
   const paddedFrac = (frac + '000000').slice(0, 6);
   const sign = wholePart.startsWith('-') ? -1n : 1n;
@@ -109,7 +109,7 @@ function toMicros(usdc: string): bigint {
   return sign * (BigInt(wholeAbs) * 1_000_000n + BigInt(paddedFrac || '0'));
 }
 
-function microsToUsdc(micros: bigint): string {
+export function microsToUsdc(micros: bigint): string {
   const negative = micros < 0n;
   const abs = negative ? -micros : micros;
   const whole = abs / 1_000_000n;
