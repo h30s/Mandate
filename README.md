@@ -64,6 +64,29 @@ graph that stands on its own as evidence.
    reconstructable afterward at `/receipts/[mandateId]`, in exact append-only
    sequence, independent of anyone having watched it happen live.
 
+## Beyond the core loop
+
+- **Simulation / preview mode** (`/mandates/new/preview`) — before arming, an operator
+  can run a zero-write, zero-CAP-call dry run against the exact same
+  `pickCheapestProvider`/policy-engine code the real run uses, showing projected
+  providers, prices, and total spend under both a subcontracted-only and a
+  downstream-inclusive scenario. Nothing is negotiated, paid, or persisted.
+- **Pause / resume** (`/api/mandates/[id]/pause`, `/resume`) — instantly blocks any
+  new spend under an armed mandate without losing state; resuming returns it straight
+  to `ARMED`, ready to react to the next trigger.
+- **Public, redacted receipt links** (`/api/mandates/[id]/share` → `/share/[token]`) —
+  an operator can mint an unguessable, unauthenticated share link that replays the
+  full receipt graph with identity/on-chain-linkable fields (`serviceId`,
+  `negotiationId`, `orderId`, tx hashes, `providerAgentId`) redacted to `[redacted]`,
+  while every USDC amount, finding, verdict, and reason code stays intact — the
+  evidentiary substance of the audit trail, without exposing counterparties.
+- **Generic `create_mandate` provider interface** — an inbound hire of Mandate's own
+  `release_mandate.v1` listing is no longer bound to one fixed template. Each buyer
+  gets a real, distinct `PolicyConfig` built from their own requested
+  `totalBudgetUsdc`/`perOrderCapUsdc`/`contingencyUsdc`/`deadlineSeconds`
+  (`src/provider/release-mandate-provider.ts`); the fixed capability set and
+  acceptance thresholds stay Mandate's own, not buyer-configurable.
+
 ## Architecture
 
 ```
@@ -101,8 +124,11 @@ web process.
 
 src/provider/release-mandate-provider.ts — the inverse path: Mandate itself as a
 CAP provider. An inbound negotiation for release_mandate.v1 creates a new,
-repo-scoped Mandate row, arms it once payment clears, and delivers the completed
-run's receipt graph back as a schema deliverable.
+repo-scoped Mandate row (VALIDATING, armed once payment clears — same
+declared transition the operator-facing form uses, never DRAFT→ARMED directly),
+and delivers the completed run's receipt graph back as a schema deliverable
+(entries wire-encoded as JSON strings, since CAP's registered schema for this
+listing only supports scalar array item types).
 ```
 
 ## State machine (`src/mandate/state-machine.ts`)
@@ -117,7 +143,9 @@ ARMED ⇄ PAUSED
 Any non-terminal state → REVOKED (operator revocation)
 ```
 Transitions are validated by a fixed table (`canTransition`/`assertTransition`);
-illegal transitions throw rather than silently coercing state.
+illegal transitions throw rather than silently coercing state. Both mandate-creation
+paths (operator form and inbound CAP hire) persist at `VALIDATING` and arm from
+there — `DRAFT` is reserved for a not-yet-committed row and is never armed directly.
 
 ## CAP SDK usage
 
@@ -126,8 +154,11 @@ illegal transitions throw rather than silently coercing state.
   `rejectOrder`, `getOrder`/`listOrders`.
 - Inbound (Mandate as provider): `acceptNegotiation`, `deliverOrder`.
 - Event loop: `client.connectWebSocket()` subscribed to `NegotiationCreated`,
-  `OrderCreated`, `OrderPaid`, `OrderCompleted`, `OrderRejected`, `OrderExpired`
-  (`src/cap/adapter.ts` is the only module that imports the SDK directly).
+  `OrderCreated`, `OrderPaid`, `OrderCompleted`, `OrderRejected`, `OrderExpired`;
+  a 45s reconciliation sweep additionally uses `getOrder`/`getNegotiation` to poll
+  non-terminal orders across WebSocket reconnects
+  (`src/cap/adapter.ts` and `src/cap/events.ts` are the only modules that import
+  the SDK directly).
 - Settlement: Base mainnet (chain 8453), USDC, gas sponsored by CROO's paymaster.
   Escrow via CAPVault, released on delivery confirmation.
 
@@ -214,7 +245,8 @@ the resulting service ID goes in `MANDATE_SERVICE_ID`.
 ```bash
 pnpm typecheck   # tsc --noEmit, strict mode
 pnpm test        # vitest run — policy engine, state machine, schema validation,
-                 # replacement engine, orchestrator integration (56 tests)
+                 # replacement engine, simulation, receipt-graph redaction,
+                 # inbound-provider handlers, orchestrator integration (69 tests)
 pnpm build       # next build — full production build, catches bundler-level
                  # module resolution issues typecheck alone misses
 ```
