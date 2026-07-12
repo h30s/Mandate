@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "release-readiness-review.v1",
+  "title": "ReleaseReadinessReviewV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["capability", "verdict", "summary", "findings"],
+  "properties": {
+    "capability": { "const": "release_readiness_review" },
+    "verdict": { "enum": ["PASS", "FAIL"] },
+    "summary": { "type": "string", "minLength": 1 },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "description"],
+        "properties": {
+          "severity": { "enum": ["info", "low", "medium", "high", "critical"] },
+          "description": { "type": "string", "minLength": 1 },
+          "location": { "type": "string" }
+        }
+      }
+    }
+  }
+}

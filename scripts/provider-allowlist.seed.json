@@ -1,0 +1,47 @@
+[
+  {
+    "capability": "security_assessment",
+    "serviceId": "REPLACE_WITH_REAL_SERVICE_ID",
+    "agentName": "REPLACE_WITH_REAL_AGENT_NAME",
+    "priceUsdc": "0.00",
+    "slaSeconds": 300,
+    "active": false,
+    "notes": "PLACEHOLDER — replace with a service you personally confirmed live on agent.croo.network. Leave active=false until verified, then flip to true."
+  },
+  {
+    "capability": "repo_quality_assessment",
+    "serviceId": "REPLACE_WITH_REAL_SERVICE_ID",
+    "agentName": "REPLACE_WITH_REAL_AGENT_NAME",
+    "priceUsdc": "0.00",
+    "slaSeconds": 300,
+    "active": false,
+    "notes": "PLACEHOLDER — see security_assessment entry above."
+  },
+  {
+    "capability": "release_readiness_review",
+    "serviceId": "REPLACE_WITH_REAL_SERVICE_ID",
+    "agentName": "REPLACE_WITH_REAL_AGENT_NAME",
+    "priceUsdc": "0.00",
+    "slaSeconds": 300,
+    "active": false,
+    "notes": "PLACEHOLDER — see security_assessment entry above."
+  },
+  {
+    "capability": "preview_deployment",
+    "serviceId": "REPLACE_WITH_REAL_SERVICE_ID",
+    "agentName": "REPLACE_WITH_REAL_AGENT_NAME",
+    "priceUsdc": "0.00",
+    "slaSeconds": 300,
+    "active": false,
+    "notes": "PLACEHOLDER — downstream capability, only hired after the outcome gate passes."
+  },
+  {
+    "capability": "launch_content_package",
+    "serviceId": "REPLACE_WITH_REAL_SERVICE_ID",
+    "agentName": "REPLACE_WITH_REAL_AGENT_NAME",
+    "priceUsdc": "0.00",
+    "slaSeconds": 300,
+    "active": false,
+    "notes": "PLACEHOLDER — downstream capability, only hired after the outcome gate passes."
+  }
+]

@@ -1,0 +1,51 @@
+{
+  "name": "mandate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "postinstall": "prisma generate",
+    "start": "next start",
+    "start:worker": "tsx src/worker.ts",
+    "dev:worker": "tsx watch src/worker.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "prisma migrate dev",
+    "db:generate": "prisma generate",
+    "db:studio": "prisma studio",
+    "seed:allowlist": "tsx scripts/seed-provider-allowlist.ts",
+    "arm:demo": "tsx scripts/arm-demo-mandate.ts",
+    "demo:fire": "tsx scripts/fire-demo-trigger.ts",
+    "dev:webhook-tunnel": "smee -u \"${SMEE_CHANNEL_URL:?set SMEE_CHANNEL_URL in .env}\" -t http://localhost:3000/api/webhooks/github"
+  },
+  "dependencies": {
+    "@croo-network/sdk": "0.2.1",
+    "@prisma/client": "^5.20.0",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "dotenv": "^17.4.2",
+    "next": "^14.2.15",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.16.5",
+    "@types/react": "^18.3.5",
+    "@types/react-dom": "^18.3.0",
+    "eslint": "^8.57.1",
+    "eslint-config-next": "^14.2.15",
+    "prisma": "^5.20.0",
+    "smee-client": "^5.0.0",
+    "tsx": "^4.19.1",
+    "typescript": "^5.6.2",
+    "vitest": "^2.1.1"
+  },
+  "engines": {
+    "node": ">=18.18"
+  }
+}

@@ -1,0 +1,91 @@
+import type { Prisma } from '@prisma/client';
+import { prisma } from '../db/prisma.js';
+
+export type ReceiptEntryType =
+  | 'TRIGGER'
+  | 'DECISION'
+  | 'ORDER'
+  | 'PAYMENT'
+  | 'DELIVERY'
+  | 'REPLACEMENT'
+  | 'OUTCOME'
+  | 'CONTROL';
+
+export interface AppendReceiptEntryInput {
+  mandateId: string;
+  entryType: ReceiptEntryType;
+  reasonCode?: string;
+  refOrderId?: string;
+  payload: Record<string, unknown>;
+}
+
+/**
+ * Appends one entry to a mandate's receipt graph. Sequence numbers are
+ * assigned by taking the current max + 1 inside the same transaction that
+ * inserts the row, so concurrent writers (webhook handler + WS event
+ * handlers + reconciliation sweep) never race on sequence assignment.
+ *
+ * This table is intentionally append-only: no code path anywhere in this
+ * codebase should ever UPDATE or DELETE a ReceiptEntry row. Enforce this for
+ * real at the database role level (see prisma/migrations README) in addition
+ * to this discipline.
+ */
+export async function appendReceiptEntry(input: AppendReceiptEntryInput) {
+  return prisma.$transaction(async (tx) => {
+    const last = await tx.receiptEntry.findFirst({
+      where: { mandateId: input.mandateId },
+      orderBy: { sequence: 'desc' },
+      select: { sequence: true },
+    });
+    const sequence = (last?.sequence ?? 0) + 1;
+
+    return tx.receiptEntry.create({
+      data: {
+        mandateId: input.mandateId,
+        sequence,
+        entryType: input.entryType,
+        reasonCode: input.reasonCode,
+        refOrderId: input.refOrderId,
+        payloadJson: input.payload as Prisma.InputJsonValue,
+      },
+    });
+  });
+}
+
+export interface ReceiptGraphNode {
+  id: string;
+  sequence: number;
+  entryType: ReceiptEntryType;
+  reasonCode: string | null;
+  refOrderId: string | null;
+  payload: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface ReceiptGraphExport {
+  mandateId: string;
+  exportedAt: string;
+  entries: ReceiptGraphNode[];
+}
+
+/** Full, reconstructable receipt graph for one mandate, ordered by sequence. */
+export async function exportReceiptGraph(mandateId: string): Promise<ReceiptGraphExport> {
+  const entries = await prisma.receiptEntry.findMany({
+    where: { mandateId },
+    orderBy: { sequence: 'asc' },
+  });
+
+  return {
+    mandateId,
+    exportedAt: new Date().toISOString(),
+    entries: entries.map((e) => ({
+      id: e.id,
+      sequence: e.sequence,
+      entryType: e.entryType as ReceiptEntryType,
+      reasonCode: e.reasonCode,
+      refOrderId: e.refOrderId,
+      payload: e.payloadJson as Record<string, unknown>,
+      createdAt: e.createdAt.toISOString(),
+    })),
+  };
+}

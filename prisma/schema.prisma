@@ -1,0 +1,172 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// --- Mandate lifecycle -------------------------------------------------
+
+enum MandateState {
+  DRAFT
+  VALIDATING
+  ARMED
+  TRIGGERED
+  PROCUREMENT_IN_PROGRESS
+  VALIDATING_DELIVERY
+  REPLACING_PROVIDER
+  ACCEPTANCE_EVALUATION
+  DOWNSTREAM_PROCUREMENT
+  COMPLETE
+  SAFE_STOP
+  PAUSED
+  REVOKED
+}
+
+model PolicyConfig {
+  id                           String   @id @default(cuid())
+  name                         String
+  totalBudgetUsdc              Decimal  @db.Decimal(18, 6)
+  perOrderCapUsdc              Decimal  @db.Decimal(18, 6)
+  contingencyUsdc              Decimal  @db.Decimal(18, 6)
+  maxReplacementsPerCapability Int      @default(1)
+  allowedCapabilities          String[]
+  denyIfCriticalFinding        Boolean  @default(true)
+  minPassingVerdicts           Int      @default(2)
+  deadlineSeconds              Int
+  createdAt                    DateTime @default(now())
+
+  mandates Mandate[]
+
+  @@map("policy_config")
+}
+
+model Mandate {
+  id                   String    @id @default(cuid())
+  name                 String
+  repoOwner            String
+  repoName             String
+  state                MandateState @default(DRAFT)
+  totalBudgetUsdc       Decimal  @db.Decimal(18, 6)
+  perOrderCapUsdc       Decimal  @db.Decimal(18, 6)
+  contingencyUsdc       Decimal  @db.Decimal(18, 6)
+  spentUsdc             Decimal  @db.Decimal(18, 6) @default(0)
+  expiresAt             DateTime?
+  armedAt               DateTime?
+  acceptancePolicyJson  Json
+  confirmationSentence  String
+  policyConfigId        String
+  policyConfig          PolicyConfig @relation(fields: [policyConfigId], references: [id])
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  orders         Order[]
+  triggerEvents  TriggerEvent[]
+  receiptEntries ReceiptEntry[]
+
+  @@index([repoOwner, repoName])
+  @@map("mandate")
+}
+
+model ProviderAllowlistEntry {
+  id             String    @id @default(cuid())
+  capability     String
+  serviceId      String
+  agentName      String
+  priceUsdc      Decimal   @db.Decimal(18, 6)
+  slaSeconds     Int
+  active         Boolean   @default(true)
+  verifiedLiveAt DateTime?
+  notes          String?
+  createdAt      DateTime  @default(now())
+
+  @@index([capability, active])
+  @@map("provider_allowlist_entry")
+}
+
+model TriggerEvent {
+  id             String    @id @default(cuid())
+  mandateId      String?
+  mandate        Mandate?  @relation(fields: [mandateId], references: [id])
+  provider       String    @default("github")
+  deliveryId     String
+  eventType      String
+  action         String?
+  signatureValid Boolean
+  rawPayload     Json
+  headers        Json
+  processedAt    DateTime?
+  receivedAt     DateTime  @default(now())
+
+  @@unique([provider, deliveryId])
+  @@map("trigger_event")
+}
+
+model Order {
+  id              String    @id @default(cuid())
+  mandateId       String
+  mandate         Mandate   @relation(fields: [mandateId], references: [id])
+  capability      String
+  direction       String    @default("outbound") // "outbound" (we hire) | "inbound" (we're hired)
+  negotiationId   String?   @unique
+  orderId         String?   @unique // CAP's orderId, populated once negotiation is accepted
+  serviceId       String
+  providerAgentId String?
+  status          String    @default("creating")
+  priceUsdc       Decimal   @db.Decimal(18, 6)
+  isReplacementFor String?
+  replacementFor  Order?    @relation("Replacement", fields: [isReplacementFor], references: [id])
+  replacedBy      Order[]   @relation("Replacement")
+  createTxHash    String?
+  payTxHash       String?
+  deliverTxHash   String?
+  rejectTxHash    String?
+  clearTxHash     String?
+  slaDeadline     DateTime?
+  payDeadline     DateTime?
+  idempotencyKey  String    @unique
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  delivery Delivery?
+
+  @@index([mandateId, capability])
+  @@map("order")
+}
+
+model Delivery {
+  id                     String    @id @default(cuid())
+  orderId                String    @unique
+  order                  Order     @relation(fields: [orderId], references: [id])
+  deliveryId             String?
+  deliverableType        String?
+  deliverableSchema      Json?
+  deliverableText        String?
+  contentHash            String?
+  capStatus              String?
+  schemaValidationResult Json?
+  validationOutcome      String    @default("PENDING") // PENDING | PASS | FAIL | REPLACED
+  submittedAt            DateTime?
+  verifiedAt             DateTime?
+  createdAt              DateTime  @default(now())
+
+  @@map("delivery")
+}
+
+model ReceiptEntry {
+  id          String   @id @default(cuid())
+  mandateId   String
+  mandate     Mandate  @relation(fields: [mandateId], references: [id])
+  sequence    Int
+  entryType   String // TRIGGER | DECISION | ORDER | PAYMENT | DELIVERY | REPLACEMENT | OUTCOME | CONTROL
+  reasonCode  String?
+  refOrderId  String?
+  payloadJson Json
+  createdAt   DateTime @default(now())
+
+  @@unique([mandateId, sequence])
+  @@index([mandateId, createdAt])
+  @@map("receipt_entry")
+}
