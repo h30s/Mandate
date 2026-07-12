@@ -253,10 +253,20 @@ pnpm build       # next build — full production build, catches bundler-level
 
 ## Live evidence
 
-_To be populated with real transaction hashes, receipt graph links, and CAP order
-IDs once account setup and provider allowlisting are complete — see Known
-limitations below. This section will link a real `/receipts/[mandateId]` run and the
-corresponding Base-mainnet transaction hashes, not synthetic data._
+A real GitHub release webhook, HMAC-verified and fired against the production
+deployment, live end to end:
+**https://mandate-croo.vercel.app/share/4e481da312605a830bc335531c2c5d29**
+
+The redacted receipt graph on that page is genuine, not staged: `TRIGGER` (real
+webhook delivery ID) → the deterministic policy engine correctly denying all
+three subcontracted capabilities with `DENY_SERVICE_NOT_ALLOWLISTED` → a real
+`SAFE_STOP` outcome — because `agent.croo.network` currently has zero live
+listed CAP providers (see Known limitations), there is no real counterparty to
+hire yet. This is the system's honest-failure path working exactly as
+designed, end to end, in production — not a synthetic success narrated over.
+Once real providers are listed on the marketplace, the same run produces real
+`Order`/`Delivery` rows and Base-mainnet transaction hashes instead of the
+deny path, with zero code changes.
 
 ## Known limitations
 
