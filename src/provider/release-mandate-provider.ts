@@ -1,6 +1,6 @@
 import { prisma } from '../db/prisma.js';
 import { acceptInboundNegotiation, deliverInboundOrder } from '../cap/adapter.js';
-import { appendReceiptEntry, exportReceiptGraph } from '../receipt/receipt-graph.js';
+import { appendReceiptEntry, exportReceiptGraph, toWireReceiptGraph } from '../receipt/receipt-graph.js';
 import type { EventHandlers, RawCapEvent } from '../cap/types.js';
 
 /**
@@ -169,7 +169,7 @@ export async function deliverMandateReceipt(mandateId: string): Promise<void> {
   if (!inboundOrder?.orderId) return;
 
   const receiptGraph = await exportReceiptGraph(mandateId);
-  await deliverInboundOrder(inboundOrder.orderId, { type: 'schema', schema: receiptGraph });
+  await deliverInboundOrder(inboundOrder.orderId, { type: 'schema', schema: toWireReceiptGraph(receiptGraph) });
 
   await appendReceiptEntry({
     mandateId,

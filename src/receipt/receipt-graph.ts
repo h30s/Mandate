@@ -104,6 +104,30 @@ export function redactReceiptGraph(graph: ReceiptGraphExport): ReceiptGraphExpor
   return { ...graph, entries: graph.entries.map((e) => ({ ...e, payload: redactValue(e.payload) as Record<string, unknown> })) };
 }
 
+export interface ReceiptGraphWireExport {
+  mandateId: string;
+  exportedAt: string;
+  entries: string[];
+}
+
+/**
+ * CAP's registered Deliverable schema for release_mandate.v1 only supports
+ * scalar array item types (string/number/boolean) — no nested object — so
+ * `entries` is declared as "array of string" on the listing. Each entry is
+ * JSON-stringified here so the delivered payload actually matches that
+ * schema; the requester JSON.parses each string back into a
+ * ReceiptGraphNode. Only used at the CAP delivery boundary — every in-app
+ * reader (receipts page, share page) keeps using ReceiptGraphExport's real
+ * object shape.
+ */
+export function toWireReceiptGraph(graph: ReceiptGraphExport): ReceiptGraphWireExport {
+  return {
+    mandateId: graph.mandateId,
+    exportedAt: graph.exportedAt,
+    entries: graph.entries.map((e) => JSON.stringify(e)),
+  };
+}
+
 /** Full, reconstructable receipt graph for one mandate, ordered by sequence. */
 export async function exportReceiptGraph(mandateId: string): Promise<ReceiptGraphExport> {
   const entries = await prisma.receiptEntry.findMany({
