@@ -92,6 +92,17 @@ full receipt graph as a schema-validated deliverable. That means Mandate generat
 `@croo-network/sdk` (CAP) · Base mainnet + USDC settlement via CAPVault escrow ·
 Next.js 14 + Prisma/Postgres · ajv schema validation · Vitest (69 tests)
 
+## CAP SDK usage
+
+`@croo-network/sdk@0.2.1`, class `AgentClient` — only `src/cap/adapter.ts` and
+`src/cap/events.ts` import it directly.
+
+| Direction | Methods |
+|---|---|
+| Outbound (Mandate as buyer) | `negotiateOrder`, `payOrder`, `getDelivery`, `rejectOrder`, `getOrder` / `listOrders` |
+| Inbound (Mandate as provider) | `acceptNegotiation`, `deliverOrder` |
+| Event loop | `client.connectWebSocket()` subscribed to `NegotiationCreated`, `OrderCreated`, `OrderPaid`, `OrderCompleted`, `OrderRejected`, `OrderExpired`, plus a 45s reconciliation poll (`getOrder`/`getNegotiation`) as a backstop across reconnects |
+
 ## Quick start
 
 ```bash
